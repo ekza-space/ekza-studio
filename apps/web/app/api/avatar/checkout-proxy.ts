@@ -1,10 +1,8 @@
-import { Buffer } from 'node:buffer';
-import { createHash, createHmac } from 'node:crypto';
-
 const MAX_SKETCH = 5 * 1024 * 1024;
 const MAX_CHECKOUT = 8 * (32 * 1024 + 4096);
 const JSON_TYPE = 'application/json';
-const IMAGES = [ 'application/octet-stream', 'image/png', 'image/jpeg', 'image/webp' ];
+const UTF8 = new TextEncoder();
+const IMAGES = ['application/octet-stream', 'image/png', 'image/jpeg', 'image/webp'];
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const BEARER = /^Bearer [A-Za-z0-9._~-]{20,16384}$/i;
 const ARTIFACT = '(?:blend|vrm|omoba_glb|turnaround|recipe|import_manifest|validation_report)';
@@ -26,7 +24,10 @@ const ENDPOINTS: ReadonlyArray<readonly [string, RegExp, Operation]> = [
 ];
 
 class ProxyError extends Error {
-  constructor(readonly status: number, readonly code: string) {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+  ) {
     super(code);
   }
 }
@@ -34,22 +35,35 @@ class ProxyError extends Error {
 function serviceOrigin(value: string | undefined): string {
   const url = new URL(value ?? '');
   const loopback = url.protocol === 'http:' && ['127.0.0.1', '[::1]', 'localhost'].includes(url.hostname);
-  if ((!loopback && url.protocol !== 'https:') || url.username || url.password || url.pathname !== '/' ||
-      url.search || url.hash) {
+  if (
+    (!loopback && url.protocol !== 'https:') ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash
+  ) {
     throw new Error('Expected an HTTPS service origin or loopback HTTP');
   }
   return url.origin;
 }
 
-function settings(env: Readonly<Record<string, string | undefined>>) {
+function base64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+async function settings(env: Readonly<Record<string, string | undefined>>) {
   const id = env.AVATAR_STUDIO_ASSERTION_KEY_ID ?? '';
   const encoded = env.AVATAR_STUDIO_ASSERTION_KEY ?? '';
-  const key = Buffer.from(encoded, 'base64url');
-  if (!/^[a-zA-Z0-9_-]{1,32}$/.test(id) || key.length < 32 || key.toString('base64url') !== encoded) {
+  const bytes = Uint8Array.from(atob(encoded.replaceAll('-', '+').replaceAll('_', '/')), (char) => char.charCodeAt(0));
+  if (!/^[a-zA-Z0-9_-]{1,32}$/.test(id) || bytes.length < 32 || base64Url(bytes) !== encoded) {
     throw new Error('Invalid Avatar Pipeline assertion credentials');
   }
   return {
-    id, key,
+    id,
+    key: await crypto.subtle.importKey('raw', bytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
     registry: serviceOrigin(env.AVATAR_STUDIO_REGISTRY_ORIGIN),
     pipeline: serviceOrigin(env.AVATAR_PIPELINE_ORIGIN),
   };
@@ -62,7 +76,9 @@ function errorResponse(status: number, code: string) {
 }
 
 async function readBounded(
-  stream: ReadableStream<Uint8Array> | null, limit: number, error: ProxyError,
+  stream: ReadableStream<Uint8Array> | null,
+  limit: number,
+  error: ProxyError,
 ): Promise<ArrayBuffer> {
   if (!stream) return new ArrayBuffer(0);
   const reader = stream.getReader();
@@ -109,14 +125,18 @@ async function jsonObject(response: Response, unavailable: ProxyError): Promise<
 }
 
 async function verifyAccount(
-  request: Request, registry: string, session: string, fetcher: typeof fetch,
+  request: Request,
+  registry: string,
+  session: string,
+  fetcher: typeof fetch,
 ): Promise<string> {
   const unavailable = new ProxyError(502, 'studio_session_unavailable');
   let response: Response;
   try {
     response = await fetcher(`${registry}/v1/studio/session`, {
       headers: { Authorization: session, Accept: JSON_TYPE },
-      redirect: 'error', cache: 'no-store',
+      redirect: 'error',
+      cache: 'no-store',
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(5_000)]),
     });
   } catch {
@@ -133,25 +153,37 @@ async function verifyAccount(
   return account;
 }
 
-function assertion(
-  config: ReturnType<typeof settings>, account: string, method: string, target: string,
-  body: ArrayBuffer, idempotencyKey: string | null,
+async function assertion(
+  config: Awaited<ReturnType<typeof settings>>,
+  account: string,
+  method: string,
+  target: string,
+  body: ArrayBuffer,
+  idempotencyKey: string | null,
 ) {
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const encode = (value: object) => base64Url(UTF8.encode(JSON.stringify(value)));
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', body));
   const issuedAt = Math.floor(Date.now() / 1000);
   const head = encode({ alg: 'HS256', typ: 'ekza-avatar-request+jwt', kid: config.id });
   const claims = encode({
-    iss: 'ekza-studio', aud: 'ekza-avatar-pipeline', sub: account,
-    iat: issuedAt, exp: issuedAt + 45, method, target,
-    body_sha256: createHash('sha256').update(Buffer.from(body)).digest('hex'),
+    iss: 'ekza-studio',
+    aud: 'ekza-avatar-pipeline',
+    sub: account,
+    iat: issuedAt,
+    exp: issuedAt + 45,
+    method,
+    target,
+    body_sha256: Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join(''),
     idempotency_key: idempotencyKey,
   });
   const signed = `${head}.${claims}`;
-  return `${signed}.${createHmac('sha256', config.key).update(signed).digest('base64url')}`;
+  const signature = await crypto.subtle.sign('HMAC', config.key, UTF8.encode(signed));
+  return `${signed}.${base64Url(new Uint8Array(signature))}`;
 }
 
 export function createAvatarCheckoutProxy(
-  env: Readonly<Record<string, string | undefined>>, fetcher: typeof fetch = fetch,
+  env: Readonly<Record<string, string | undefined>>,
+  fetcher: typeof fetch = fetch,
 ) {
   return async (request: Request): Promise<Response> => {
     if (env.AVATAR_CHECKOUT_ENABLED !== '1') return errorResponse(404, 'avatar_checkout_disabled');
@@ -164,9 +196,9 @@ export function createAvatarCheckoutProxy(
     const session = request.headers.get('Authorization') ?? '';
     if (!BEARER.test(session)) return errorResponse(401, 'authentication_required');
 
-    let config: ReturnType<typeof settings>;
+    let config: Awaited<ReturnType<typeof settings>>;
     try {
-      config = settings(env);
+      config = await settings(env);
     } catch {
       return errorResponse(503, 'avatar_checkout_unavailable');
     }
@@ -178,8 +210,10 @@ export function createAvatarCheckoutProxy(
       if (length !== null && Number(length) > operation.limit) throw tooLarge;
       const encoding = request.headers.get('Content-Encoding');
       const contentType = request.headers.get('Content-Type') ?? '';
-      if ((encoding && encoding !== 'identity') ||
-          (operation.mediaTypes && !operation.mediaTypes.includes(contentType.split(';')[0].trim().toLowerCase()))) {
+      if (
+        (encoding && encoding !== 'identity') ||
+        (operation.mediaTypes && !operation.mediaTypes.includes(contentType.split(';')[0].trim().toLowerCase()))
+      ) {
         throw new ProxyError(415, 'unsupported_media_type');
       }
       const key = request.headers.get('Idempotency-Key');
@@ -192,13 +226,16 @@ export function createAvatarCheckoutProxy(
       const body = await readBounded(request.body, operation.limit, tooLarge);
       const target = `/v1/${path}`;
       const headers = new Headers({
-        Authorization: `Bearer ${assertion(config, account, request.method, target, body, key)}`,
+        Authorization: `Bearer ${await assertion(config, account, request.method, target, body, key)}`,
         'Accept-Encoding': 'identity',
       });
       if (key !== null) headers.set('Idempotency-Key', key);
       if (operation.mediaTypes) headers.set('Content-Type', contentType);
       const response = await fetcher(`${config.pipeline}${target}`, {
-        method: request.method, headers, redirect: 'error', cache: 'no-store',
+        method: request.method,
+        headers,
+        redirect: 'error',
+        cache: 'no-store',
         body: request.method === 'POST' ? body : undefined,
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]),
       });
@@ -212,8 +249,13 @@ export function createAvatarCheckoutProxy(
         const value = await jsonObject(response, unavailable);
         const detail = value.error;
         const code = detail && typeof detail === 'object' && 'code' in detail ? detail.code : undefined;
-        if (response.status < 400 || response.status >= 600 ||
-            typeof code !== 'string' || !/^[a-z][a-z0-9_]{1,63}$/.test(code)) throw unavailable;
+        if (
+          response.status < 400 ||
+          response.status >= 600 ||
+          typeof code !== 'string' ||
+          !/^[a-z][a-z0-9_]{1,63}$/.test(code)
+        )
+          throw unavailable;
         if (response.status === 401) passthrough.set('WWW-Authenticate', 'Bearer');
         return Response.json({ error: { code } }, { status: response.status, headers: passthrough });
       }
