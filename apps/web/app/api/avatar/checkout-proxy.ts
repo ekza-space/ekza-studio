@@ -107,8 +107,13 @@ async function readBounded(
   return bytes.buffer;
 }
 
+function mediaType(contentType: string): string {
+  const [type = ''] = contentType.split(';', 1);
+  return type.trim().toLowerCase();
+}
+
 async function jsonObject(response: Response, unavailable: ProxyError): Promise<Record<string, unknown>> {
-  if (response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== JSON_TYPE) {
+  if (mediaType(response.headers.get('Content-Type') ?? '') !== JSON_TYPE) {
     void response.body?.cancel().catch(() => {});
     throw unavailable;
   }
@@ -212,7 +217,7 @@ export function createAvatarCheckoutProxy(
       const contentType = request.headers.get('Content-Type') ?? '';
       if (
         (encoding && encoding !== 'identity') ||
-        (operation.mediaTypes && !operation.mediaTypes.includes(contentType.split(';')[0].trim().toLowerCase()))
+        (operation.mediaTypes && !operation.mediaTypes.includes(mediaType(contentType)))
       ) {
         throw new ProxyError(415, 'unsupported_media_type');
       }
@@ -236,7 +241,7 @@ export function createAvatarCheckoutProxy(
         headers,
         redirect: 'error',
         cache: 'no-store',
-        body: request.method === 'POST' ? body : undefined,
+        ...(request.method === 'POST' ? { body } : {}),
         signal: AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]),
       });
       const passthrough = new Headers(PRIVATE_HEADERS);

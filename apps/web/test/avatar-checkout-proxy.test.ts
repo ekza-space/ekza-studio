@@ -35,6 +35,13 @@ function recordFetches(...responses: Response[]) {
   return { fetcher, calls };
 }
 
+function assertionParts(request: Request) {
+  const authorization = request.headers.get('Authorization') ?? '';
+  const [head, claims, signature] = authorization.slice('Bearer '.length).split('.');
+  if (!head || !claims || !signature) throw new Error('Expected a signed request assertion');
+  return { head, claims, signature };
+}
+
 describe('paid avatar checkout proxy', () => {
   it('verifies the existing session and signs the exact backend checkout request', async () => {
     const { fetcher, calls } = recordFetches(
@@ -66,6 +73,7 @@ describe('paid avatar checkout proxy', () => {
 
     expect(calls).toHaveLength(2);
     const [registry, pipeline] = calls;
+    if (!registry || !pipeline) throw new Error('Expected Registry and Pipeline requests');
     expect(registry.url).toBe('https://registry.example.invalid/v1/studio/session');
     expect(registry.headers.get('Authorization')).toBe(SESSION);
     expect(registry.redirect).toBe('error');
@@ -75,7 +83,7 @@ describe('paid avatar checkout proxy', () => {
     const headers = pipeline.headers;
     expect(headers.get('X-Account-Id')).toBeNull();
     expect(headers.get('Idempotency-Key')).toBe('checkout-01');
-    const [head, claims, signature] = headers.get('Authorization')!.slice(7).split('.');
+    const { head, claims, signature } = assertionParts(pipeline);
     expect(JSON.parse(Buffer.from(head, 'base64url').toString())).toEqual({
       alg: 'HS256',
       typ: 'ekza-avatar-request+jwt',
@@ -113,10 +121,11 @@ describe('paid avatar checkout proxy', () => {
     );
     expect(response.status).toBe(201);
     const pipeline = calls[1];
+    if (!pipeline) throw new Error('Expected a Pipeline upload request');
     expect(pipeline.url).toBe('http://127.0.0.1:8790/v1/uploads');
     expect(pipeline.headers.get('Content-Type')).toBe('image/png');
     expect(new Uint8Array(await pipeline.arrayBuffer())).toEqual(sketch);
-    const claims = pipeline.headers.get('Authorization')!.slice(7).split('.')[1];
+    const { claims } = assertionParts(pipeline);
     expect(JSON.parse(Buffer.from(claims, 'base64url').toString())).toMatchObject({
       body_sha256: createHash('sha256').update(sketch).digest('hex'),
     });
