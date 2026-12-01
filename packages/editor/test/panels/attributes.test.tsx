@@ -1,5 +1,5 @@
 import type { VrmLicenseInfo } from '@ekza-studio/io';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AttributesPanel, CAMERA_SETTINGS_OP } from '../../src/panels/attributes/AttributesPanel';
 import {
   focalLengthFromFov,
@@ -34,6 +34,14 @@ beforeAll(async () => {
 
 const panel = (app: ReturnType<typeof waveApp>) =>
   mount(app, <AttributesPanel app={app} instanceId="attributes#1" />, { width: 340, height: 900 });
+
+it('opens imported materials when the fixture character has no source metadata', async () => {
+  const view = await panel(waveApp());
+  await vi.waitFor(() => {
+    expect(by('attr-section-imported-materials').textContent).toContain('Authored meshes use Palette materials.');
+  });
+  await view.unmount();
+});
 
 describe('Attributes: control section', () => {
   it('shows the lead control: name, side, read-only rotate order, shape, binding and mirror', async () => {

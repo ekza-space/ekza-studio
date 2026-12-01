@@ -33,7 +33,7 @@ export default function ImportedMaterials({
   const runtime = app.characters.get(character);
   const targets = runtime === undefined ? [] : importedMaterialTargets(runtime.container);
   const record = app.store.get('characters', character);
-  if (record?.source.kind !== 'asset') return <p className={MUTED_TEXT}>Authored meshes use Palette materials.</p>;
+  if (record?.source?.kind !== 'asset') return <p className={MUTED_TEXT}>Authored meshes use Palette materials.</p>;
   const request = {
     kind: 'bake-into-model',
     character,
