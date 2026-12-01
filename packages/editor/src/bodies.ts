@@ -2,6 +2,7 @@
 // Auto-Rig steps reuse — M6b's Quick Rig marker list, the clip library's card list, the character export's metadata
 // fields, checklist rows and thumbnail, and the Paint Weights controls (D4 extracts them; D0's stub renders nothing).
 // None imports dockview. Auto-Rig imports this subpath lazily (per step), never the package root.
+export { default as ImportedMaterialPanel } from './panels/attributes/ImportedMaterials';
 export { ClipCardList, type ClipCardListProps } from './panels/clipLibrary/ClipCardList';
 export { CharacterChecks, useCharacterRows } from './dialogs/export/character/CharacterChecks';
 export { ThumbnailPreview } from './dialogs/export/character/ThumbnailPreview';
