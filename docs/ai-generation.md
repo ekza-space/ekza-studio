@@ -7,6 +7,8 @@ which holds the provider keys, enforces your spend caps and downloads the result
 gateway and point an editor build at it. The design is [ADR 0017](adr/0017-ai-generation-boundary.md); the API and
 every variable are in [the G-b/G-c note](wp-notes/m7-gbc.md); the editor side is [the G-d note](wp-notes/m7-gd.md).
 
+For avatar orders and paid delivery in Hub, see the [avatar checkout gateway](avatar-checkout-gateway.md).
+
 ```
  Browser (Studio Pro's Generate panel, Halo's Create with AI)
    │   GenerationClient (@ekza-studio/gen-core): same origin '/api/gen', or the build-time gateway URL

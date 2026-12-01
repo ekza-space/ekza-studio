@@ -5,5 +5,12 @@
     "rootDir": "..",
     "outDir": "../.tsbuild/test"
   },
-  "include": ["./**/*", "../scripts/**/*.d.mts", "../app/entry.ts", "../app/contour.ts", "../csp.ts"]
+  "include": [
+    "./**/*",
+    "../scripts/**/*.d.mts",
+    "../app/entry.ts",
+    "../app/contour.ts",
+    "../app/api/avatar/checkout-proxy.ts",
+    "../csp.ts"
+  ]
 }
