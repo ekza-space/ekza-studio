@@ -4,13 +4,15 @@ import { sampleBytes } from './helpers/g4-export';
 import { call, expectKernelStarted, runOk } from './helpers/test-api';
 const hubUrl = process.env['EKZA_HUB_E2E_URL'];
 
+type ProjectFixture = Record<string, unknown> & { headSha: string | null; headVersion: number };
+
 // Real editor/Hub UI; explicit account/storage fixtures. Real Supabase validation is a separate backend gate.
 test('save editable project to account, close both tabs, restore through Workspace', async ({ page, context }) => {
   test.skip(hubUrl === undefined, 'Opt in with paired local Hub');
   test.setTimeout(120000);
   const key = '100avatars-r1:e77c6b30-8cd4-45cc-ba6f-ae4bfb52511e';
   const source = sampleBytes('polybot.vrm');
-  let project: any = null;
+  const state: { project: ProjectFixture | null } = { project: null };
   let snapshot: Buffer | null = null;
   await context.route('https://ekza.mypinata.cloud/ipfs/QmWBtXeAwimYQLeZPvnMVH8M45MLMee8GyQpVkoKUDi93y', (r) =>
     r.fulfill({ body: Buffer.from(source), headers: { 'access-control-allow-origin': '*' } }),
@@ -26,8 +28,11 @@ test('save editable project to account, close both tabs, restore through Workspa
       method = request.method(),
       path = new URL(request.url()).pathname;
     if (method === 'POST') {
-      const body = request.postDataJSON();
-      project = {
+      const body: unknown = request.postDataJSON();
+      if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+        throw new Error('Expected project creation metadata');
+      }
+      state.project = {
         ...body,
         base: {
           libraryKey: key,
@@ -43,18 +48,22 @@ test('save editable project to account, close both tabs, restore through Workspa
         headVersion: 0,
         updated: new Date().toISOString(),
       };
-      return route.fulfill({ status: 201, json: project });
+      return route.fulfill({ status: 201, json: state.project });
     }
+    const project = state.project;
     if (path.endsWith('/snapshot')) {
+      if (!project) throw new Error('Expected a project before accessing its snapshot');
       if (method === 'PUT') {
-        expect(request.headers()['if-match']).toBe(project.headSha || 'none');
-        snapshot = request.postDataBuffer()!;
+        expect(request.headers()['if-match']).toBe(project.headSha ?? 'none');
+        snapshot = request.postDataBuffer();
+        if (!snapshot) throw new Error('Expected project snapshot bytes');
         expect(snapshot.subarray(0, 4).toString('hex')).toBe('504b0304');
         project.headSha = createHash('sha256').update(snapshot).digest('hex');
         project.headVersion++;
         return route.fulfill({ json: project });
       }
-      return route.fulfill({ body: snapshot!, contentType: 'application/octet-stream' });
+      if (!snapshot) throw new Error('Expected an existing project snapshot');
+      return route.fulfill({ body: snapshot, contentType: 'application/octet-stream' });
     }
     return route.fulfill({ json: path.endsWith('/projects') ? { items: project ? [project] : [] } : project });
   });
@@ -76,7 +85,7 @@ test('save editable project to account, close both tabs, restore through Workspa
   await editor.getByRole('button', { name: 'Save project to Hub', exact: true }).click();
   await expect(editor.getByRole('button', { name: 'Project saved in Hub' })).toBeVisible();
   expect(snapshot).not.toBeNull();
-  expect(project.headVersion).toBe(1);
+  expect(state.project?.headVersion).toBe(1);
   await editor.close();
   await page.close();
   const resumed = await context.newPage();

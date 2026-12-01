@@ -5,6 +5,19 @@ import { call, expectKernelStarted, runOk } from './helpers/test-api';
 
 const hubUrl = process.env['EKZA_HUB_E2E_URL'];
 
+type AvatarFixture = Record<string, unknown> & {
+  currentRevisionId: string | null;
+  revision: Record<string, unknown> & {
+    sourceSha256: string | null;
+    sourceSizeBytes: number | null;
+    status: 'draft' | 'review' | 'published';
+  };
+};
+
+type RenditionFixture = Record<string, unknown> & {
+  submissions: readonly { submissionId: string; renditionId: string; projectId: string; status: 'pending' }[];
+};
+
 // Frontend integration with explicit API fixtures. The companion Registry test exercises real local Supabase.
 test('Hub navigation, Studio return, sign-in, private draft and explicit OMOBA submission', async ({
   page,
@@ -15,8 +28,7 @@ test('Hub navigation, Studio return, sign-in, private draft and explicit OMOBA s
   const key = '100avatars-r1:e77c6b30-8cd4-45cc-ba6f-ae4bfb52511e';
   const cid = 'QmWBtXeAwimYQLeZPvnMVH8M45MLMee8GyQpVkoKUDi93y';
   let signedIn = false;
-  let asset: any = null;
-  let rendition: any = null;
+  const state: { asset: AvatarFixture | null; rendition: RenditionFixture | null } = { asset: null, rendition: null };
   const writes: string[] = [];
   const uuid = '11111111-1111-4111-8111-111111111111';
   const revision = '22222222-2222-4222-8222-222222222222';
@@ -64,10 +76,14 @@ test('Hub navigation, Studio return, sign-in, private draft and explicit OMOBA s
       });
     if (path === 'profiles') return reply({ items: [] });
     if (path === 'assets/catalog' || path === 'assets/library') return reply({ items: [] });
-    if (path === 'assets' && method === 'GET') return reply({ items: asset ? [asset] : [] });
+    if (path === 'assets' && method === 'GET') return reply({ items: state.asset ? [state.asset] : [] });
     if (path === 'assets' && method === 'POST') {
-      asset = {
-        ...request.postDataJSON(),
+      const metadata: unknown = request.postDataJSON();
+      if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)) {
+        throw new Error('Expected avatar creation metadata');
+      }
+      state.asset = {
+        ...metadata,
         avatarId: uuid,
         creator: { id: uuid, username: 'Pipeline creator' },
         currentRevisionId: null,
@@ -86,21 +102,23 @@ test('Hub navigation, Studio return, sign-in, private draft and explicit OMOBA s
           updatedAt: new Date().toISOString(),
         },
       };
-      return reply(asset, 201);
+      return reply(state.asset, 201);
     }
     if (path === `revisions/${revision}/source`) {
-      const bytes = request.postDataBuffer()!;
-      asset.revision.sourceSha256 = createHash('sha256').update(bytes).digest('hex');
-      asset.revision.sourceSizeBytes = bytes.length;
-      return reply(asset);
+      const bytes = request.postDataBuffer();
+      if (!state.asset || !bytes) throw new Error('Expected an existing draft and uploaded source bytes');
+      state.asset.revision.sourceSha256 = createHash('sha256').update(bytes).digest('hex');
+      state.asset.revision.sourceSizeBytes = bytes.length;
+      return reply(state.asset);
     }
     if (path === `revisions/${revision}/submit`) {
-      asset.revision.status = 'review';
-      return reply(asset);
+      if (!state.asset) throw new Error('Expected a draft to submit');
+      state.asset.revision.status = 'review';
+      return reply(state.asset);
     }
     if (path === `revisions/${revision}/renditions`) {
       if (method === 'POST') {
-        rendition = {
+        state.rendition = {
           renditionId: uuid,
           revisionId: revision,
           platform: 'desktop',
@@ -113,14 +131,16 @@ test('Hub navigation, Studio return, sign-in, private draft and explicit OMOBA s
           error: null,
           submissions: [],
         };
-        return reply(rendition, 202);
+        return reply(state.rendition, 202);
       }
-      return reply({ items: rendition ? [rendition] : [] });
+      return reply({ items: state.rendition ? [state.rendition] : [] });
     }
     if (path === `renditions/${uuid}/submissions`) {
       expect(request.postDataJSON()).toEqual({ projectId: 'omoba' });
-      rendition.submissions = [{ submissionId: revision, renditionId: uuid, projectId: 'omoba', status: 'pending' }];
-      return reply(rendition.submissions[0]);
+      if (!state.rendition) throw new Error('Expected a rendition before submitting to OMOBA');
+      const submission = { submissionId: revision, renditionId: uuid, projectId: 'omoba', status: 'pending' } as const;
+      state.rendition.submissions = [submission];
+      return reply(submission);
     }
     return reply({ items: [] });
   });
@@ -159,6 +179,8 @@ test('Hub navigation, Studio return, sign-in, private draft and explicit OMOBA s
   await expect(page.getByLabel('Attribution', { exact: false })).toHaveValue(/Polygonal-Mind/);
   await page.getByRole('button', { name: 'Save private draft' }).click();
   await expect(page).toHaveURL(/view=uploads/);
+  const asset = state.asset;
+  if (!asset) throw new Error('Expected a saved draft');
   expect(asset.revision.sourceSha256).toBe(exported.artifact.sha256);
   expect(writes).toEqual(['POST sessions', 'POST assets', `PUT revisions/${revision}/source`]);
   await page.getByRole('button', { name: 'Submit this version' }).click();

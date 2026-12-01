@@ -5,8 +5,8 @@
 // then the palettes (*New palette*, *Duplicate as a variant*, *Rename*, *Use for the selected shapes*) and *Colours as*
 // (how the export writes the colours). Every change is one operator run: `palette.*`, `select.mesh.bySwatch`,
 // `mesh.paint.remap`, `mesh.setAttributes`.
-import { ImportedMaterialPanel } from '@ekza-studio/editor';
 import type { ColourOutput, SwatchId, SwatchRecord } from '@ekza-studio/doc';
+import { ImportedMaterialPanel } from '@ekza-studio/editor/bodies';
 import { Segmented, SheetGroup, TouchButton, ValueChip } from '@ekza-studio/ui/touch';
 import { type JSX, useState } from 'react';
 import { paintWords } from '../../i18n/make';
