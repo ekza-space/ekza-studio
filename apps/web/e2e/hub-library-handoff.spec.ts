@@ -55,8 +55,13 @@ test('Hub model → five editable clips → saved project → exported VRM retur
   await openEditor(reopened);
   const stream = await project.createReadStream();
   const chunks: Buffer[] = [];
-  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-  await loadFile(reopened, project.suggestedFilename(), Buffer.concat(chunks), { auto: true });
+  for await (const chunk of stream) {
+    const bytes: unknown = chunk;
+    if (!Buffer.isBuffer(bytes)) throw new Error('Expected a binary project download');
+    chunks.push(bytes);
+  }
+  const projectBytes = Buffer.concat(chunks);
+  await loadFile(reopened, project.suggestedFilename(), projectBytes, { auto: true });
   const restored = (await call(reopened, 'characters'))[0]!.id;
   expect((await call(reopened, 'clips', restored)).length).toBe(5 + originalClips.length);
   const output = await exportOne(editor, {
@@ -87,7 +92,7 @@ test('Hub model → five editable clips → saved project → exported VRM retur
   });
   mkdirSync('test-results/hub-pipeline', { recursive: true });
   writeFileSync('test-results/hub-pipeline/animated.vrm', output.bytes);
-  writeFileSync('test-results/hub-pipeline/project.ekzanim', Buffer.concat(chunks));
+  writeFileSync('test-results/hub-pipeline/project.ekzanim', projectBytes);
   await reopened.close();
   await editor.close();
 });
