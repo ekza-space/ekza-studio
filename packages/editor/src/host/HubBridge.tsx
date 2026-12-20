@@ -1,4 +1,5 @@
-import { type JSX, useEffect, useRef, useState } from 'react';
+import { type JSX, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { sha256Hex } from '../services/assets';
 import type { LastExport } from '../shell/types';
 import type { HostShell } from './types';
 import { HUB_CHANNEL, HUB_MAX_BYTES, hubConnection, hubEnvelope, hubProjectBytes, hubVrmBytes } from './hubProtocol';
@@ -9,6 +10,9 @@ export default function HubBridge({ host }: { readonly host: HostShell }): JSX.E
   const [status, setStatus] = useState(() =>
     window.opener === null ? 'Keep the Hub tab open and launch Studio from it.' : 'Waiting for the model from Hub…',
   );
+  const halo = useSyncExternalStore(host.mounted.subscribe, host.mounted.getState)?.kind === 'halo';
+  const [opened, setOpened] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<LastExport | null>(null);
   const [sent, setSent] = useState(false);
   const [project, setProject] = useState<LastExport | null>(null);
@@ -30,6 +34,7 @@ export default function HubBridge({ host }: { readonly host: HostShell }): JSX.E
         return;
       const data = event.data;
       if (data['type'] === 'error') {
+        setBusy(false);
         setStatus(
           typeof data['message'] === 'string'
             ? data['message'].slice(0, 500)
@@ -38,12 +43,14 @@ export default function HubBridge({ host }: { readonly host: HostShell }): JSX.E
         return;
       }
       if (data['type'] === 'connected') {
+        setOpened(true);
         received = true;
         setProjectEnabled(data['projectEnabled'] === true);
         setStatus('Connected to Hub. Save an editable project or export a VRM when ready.');
         return;
       }
       if (data['type'] === 'project-saved') {
+        setBusy(false);
         if (data['sha256'] !== projectDigest.current) {
           setStatus('An earlier project snapshot was saved. Save the current version when ready.');
           return;
@@ -53,6 +60,7 @@ export default function HubBridge({ host }: { readonly host: HostShell }): JSX.E
         return;
       }
       if (data['type'] === 'saved') {
+        setBusy(false);
         setStatus('Export saved in Hub. Return there to review and upload it.');
         setSent(true);
         return;
@@ -67,9 +75,25 @@ export default function HubBridge({ host }: { readonly host: HostShell }): JSX.E
           if (!live) return;
           const name =
             typeof data['name'] === 'string' ? data['name'].slice(0, 120).replace(/[\\/]/g, '_') : 'Library avatar';
-          await host.files.openFile(`${name}.${isProject ? 'ekzanim' : 'vrm'}`, bytes, { waitForDialog: true });
+          // Halo takes the Pro import dialog as a request to open Files. The user already
+          // selected the model in Hub. Never bypass the dirty-project confirmation.
+          const touch = host.mounted.getState()?.kind === 'halo';
+          await host.files.openFile(`${name}.${isProject ? 'ekzanim' : 'vrm'}`, bytes, {
+            auto: touch && !isProject,
+            waitForDialog: true,
+          });
           if (!live) return;
-          setStatus('Animate, save your project, then export “Bake into model” with slot clips.');
+          if (!host.app.store.list('characters').some((c) => c.deleted === null)) {
+            throw new Error('No character opened. Return to Hub to try again.');
+          }
+          await host.mounted.getState()?.hubOpened?.(isProject);
+          if (!live) return;
+          setOpened(true);
+          setStatus(
+            touch
+              ? 'Send a private draft, then review it in Hub.'
+              : 'Animate, save your project, then export “Bake into model” with slot clips.',
+          );
           post({ type: 'opened' });
         })
         .catch((error: unknown) => {
@@ -90,15 +114,16 @@ export default function HubBridge({ host }: { readonly host: HostShell }): JSX.E
         projectDigest.current = record.sha256;
         setProject(record.bytes.byteLength <= HUB_MAX_BYTES ? record : null);
         setProjectSaved(false);
+        if (record.bytes.byteLength > HUB_MAX_BYTES)
+          setStatus('The project exceeds the 50 MiB Hub limit. Keep your local copy.');
       }
-      if (/\.vrm$/i.test(record.fileName)) {
+      if (host.mounted.getState()?.kind !== 'halo' && /\.vrm$/i.test(record.fileName)) {
         if (record.bytes.byteLength > HUB_MAX_BYTES) {
           setFile(null);
           setStatus('This VRM exceeds the Hub limit of 50 MiB. Reduce its size and export again.');
           return;
         }
         setFile(record);
-        setSent(false);
         setStatus('VRM exported. Send this exported version to Hub when ready.');
       }
     });
@@ -109,12 +134,21 @@ export default function HubBridge({ host }: { readonly host: HostShell }): JSX.E
       window.removeEventListener('message', receive);
     };
   }, [connection, host]);
-  if (connection === null) return null;
-  const saveProject = () => {
+  useEffect(() => {
+    if (!busy) return undefined;
+    const timeout = window.setTimeout(() => {
+      setBusy(false);
+      setStatus('Hub did not confirm the save. Check the Hub tab before retrying.');
+    }, 45000);
+    return () => window.clearTimeout(timeout);
+  }, [busy]);
+
+  const saveProject = useCallback(() => {
     if (project === null || connection === null || window.opener === null || (window.opener as Window).closed) {
       setStatus('Keep the Hub tab open to save. Your local .ekzanim download remains available.');
       return;
     }
+    setBusy(true);
     const bytes = project.bytes.slice().buffer;
     (window.opener as Window).postMessage(
       { channel: HUB_CHANNEL, session: connection.session, type: 'project', sha256: project.sha256, bytes },
@@ -122,28 +156,59 @@ export default function HubBridge({ host }: { readonly host: HostShell }): JSX.E
       [bytes],
     );
     setStatus('Saving editable project to Hub…');
-  };
-  const send = () => {
-    if (file === null) return;
-    if (window.opener === null || (window.opener as Window).closed) {
-      setStatus('The Hub tab was closed. Keep your exported file and upload it in Hub.');
-      return;
-    }
-    const bytes = file.bytes.slice().buffer;
-    (window.opener as Window).postMessage(
-      {
-        channel: HUB_CHANNEL,
-        session: connection.session,
-        type: 'exported',
-        fileName: file.fileName,
-        sha256: file.sha256,
-        bytes,
+  }, [connection, project]);
+  const send = useCallback(
+    async (fileName: string, source: Uint8Array) => {
+      if (connection === null || !/\.vrm$/i.test(fileName)) return;
+      if (source.byteLength > HUB_MAX_BYTES) {
+        setStatus('This VRM exceeds the Hub limit of 50 MiB. Reduce its size and export again.');
+        return;
+      }
+      const peer = window.opener as Window | null;
+      if (!peer || peer.closed) {
+        setStatus('The Hub tab was closed. Export to Files and upload the VRM in Hub.');
+        return;
+      }
+      setBusy(true);
+      setStatus('Saving exported VRM in Hub…');
+      try {
+        const copy = source.slice();
+        const sha256 = await sha256Hex(copy);
+        peer.postMessage(
+          { channel: HUB_CHANNEL, session: connection.session, type: 'exported', fileName, sha256, bytes: copy.buffer },
+          connection.origin,
+          [copy.buffer],
+        );
+      } catch {
+        setBusy(false);
+        setStatus('Could not send this file. Try again or export it to Files.');
+      }
+    },
+    [connection],
+  );
+
+  // Share owns the touch actions. Keep the Pro overlay off the canvas and timeline.
+  useEffect(() => {
+    if (connection === null || !halo || !opened) return undefined;
+    host.ui.setState({
+      hubShare: {
+        status,
+        busy,
+        sent,
+        send: (name, bytes) => void send(name, bytes),
+        saveProject: projectEnabled && project !== null ? saveProject : null,
+        projectSaved,
       },
-      connection.origin,
-      [bytes],
+    });
+    return () => host.ui.setState({ hubShare: null });
+  }, [connection, host, halo, opened, status, busy, sent, send, projectEnabled, project, saveProject, projectSaved]);
+  if (connection === null) return null;
+  if (halo)
+    return opened ? null : (
+      <output className="pointer-events-none fixed top-1/3 left-1/2 z-50 -translate-x-1/2 rounded bg-popover p-3 text-fg">
+        {status}
+      </output>
     );
-    setStatus('Saving exported VRM in Hub…');
-  };
   return (
     <section
       aria-label="Hub handoff"
@@ -158,7 +223,7 @@ export default function HubBridge({ host }: { readonly host: HostShell }): JSX.E
         <button
           type="button"
           className="mb-2 rounded border border-line px-3 py-2 disabled:opacity-50"
-          disabled={project === null || projectSaved}
+          disabled={busy || sent || project === null || projectSaved}
           onClick={saveProject}
         >
           {projectSaved ? 'Project saved in Hub' : 'Save project to Hub'}
@@ -167,8 +232,8 @@ export default function HubBridge({ host }: { readonly host: HostShell }): JSX.E
       <button
         type="button"
         className="rounded border border-line px-3 py-2 disabled:opacity-50"
-        disabled={file === null || sent}
-        onClick={send}
+        disabled={busy || file === null || sent}
+        onClick={() => file && void send(file.fileName, file.bytes)}
       >
         {sent ? 'Saved in Hub' : 'Send exported VRM to Hub'}
       </button>

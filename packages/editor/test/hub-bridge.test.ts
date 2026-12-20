@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { HUB_CHANNEL, hubConnection, hubEnvelope, hubProjectBytes, hubVrmBytes } from '../src/host/hubProtocol';
+import {
+  HUB_CHANNEL,
+  hubConnection,
+  hubLibraryUrl,
+  hubEnvelope,
+  hubProjectBytes,
+  hubVrmBytes,
+} from '../src/host/hubProtocol';
 import { createExportRecorder } from '../src/shell/exports';
 import { sha256Hex } from '../src/services/assets';
 
@@ -7,6 +14,12 @@ const session = '12345678-1234-4234-8234-123456789abc';
 const page = (origin: string, hub: string) => `${origin}/editor?hub=${encodeURIComponent(hub)}&session=${session}`;
 
 describe('Hub handoff trust boundary', () => {
+  it('links Home to the paired library without leaking Studio parameters', () => {
+    expect(hubLibraryUrl('https://studio.ekza.io/app?session=test')).toBe('https://hub.ekza.io/library/');
+    expect(hubLibraryUrl('https://studio.dev.ekza.io/app')).toBe('https://hub.dev.ekza.io/library/');
+    expect(hubLibraryUrl('https://unknown.test/app')).toBeNull();
+  });
+
   it('pairs only the matching contour and rejects arbitrary or credential-bearing origins', () => {
     expect(hubConnection(page('https://studio.ekza.io', 'https://hub.ekza.io'))).toEqual({
       origin: 'https://hub.ekza.io',

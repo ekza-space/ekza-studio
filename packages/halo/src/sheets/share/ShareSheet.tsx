@@ -8,7 +8,7 @@
 // the format, the profile and the export options; More formats ▸ the other files Studio Pro and Auto-Rig write.
 import type { CharacterId } from '@ekza-studio/doc';
 import { type EditorApp, prepareExport } from '@ekza-studio/editor-core';
-import { isIosWebKit } from '@ekza-studio/editor/host';
+import { isIosWebKit, useHostUi } from '@ekza-studio/editor/host';
 import { Segmented, SheetGroup, ToggleChip, type ToastStore, TouchButton } from '@ekza-studio/ui/touch';
 import { type JSX, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { en } from '../../i18n/en';
@@ -287,9 +287,6 @@ function shareState(
   return value;
 }
 
-/** *Try again* prepares the same call once more (a new key each time). */
-let retries = 0;
-
 /** The licence and author rows are answered in place: they never send anyone to a stage. */
 const IN_PLACE = new Set(['vrm.licence-unset', 'vrm.meta-required']);
 
@@ -369,8 +366,7 @@ export default function ShareSheet({ ctx, shell }: ShareSheetProps): JSX.Element
   const exportNow = (): void => {
     shell.touch();
     if (bake.status === 'failed' && choice.call !== null) {
-      retries += 1;
-      baker.prepare(choice.call, `${callKey(app, choice.call)}#retry${retries}`);
+      baker.prepare(choice.call, callKey(app, choice.call));
       return;
     }
     void baker.deliver().then((how) => {
@@ -401,11 +397,39 @@ export default function ShareSheet({ ctx, shell }: ShareSheetProps): JSX.Element
           .clipsOfCharacter(subject.character.id)
           .filter((clip) => clip.deleted === null && clip.source.kind !== 'test');
 
+  const hub = useHostUi((ui) => ui.hubShare);
+  const sendToHub = (): void => {
+    if (!hub || !choice.call || unavailable || hub.busy || hub.sent) return;
+    const file = baker.prepared(callKey(app, choice.call));
+    if (file !== null) hub.send(file.name, file.bytes);
+  };
+
   const footer = (
     <div className="flex w-full flex-col gap-2" data-testid="halo-share-footer">
+      {hub ? (
+        <section className="flex flex-col gap-1" aria-label="Hub handoff">
+          <output className="text-touch-label text-fg-2">{hub.status}</output>
+          {destination.id === 'omoba' && format === null ? (
+            <TouchButton
+              variant="primary"
+              disabled={
+                hub.busy || hub.sent || key === null || !baker.prepared(key)?.name.toLowerCase().endsWith('.vrm')
+              }
+              onClick={sendToHub}
+            >
+              {hub.sent ? 'Saved in Hub' : 'Send animated VRM to Hub'}
+            </TouchButton>
+          ) : null}
+          {hub.saveProject ? (
+            <TouchButton disabled={dirty || hub.busy || hub.sent || hub.projectSaved} onClick={hub.saveProject}>
+              {hub.projectSaved ? 'Project saved in Hub' : 'Save project to Hub'}
+            </TouchButton>
+          ) : null}
+        </section>
+      ) : null}
       {exploring ? null : (
         <TouchButton
-          variant="primary"
+          variant={hub && destination.id === 'omoba' ? 'default' : 'primary'}
           className="w-full"
           disabled={unavailable || blocked || (bake.status !== 'ready' && bake.status !== 'failed')}
           data-testid="halo-share-export"

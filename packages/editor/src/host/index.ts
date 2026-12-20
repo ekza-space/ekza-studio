@@ -6,6 +6,7 @@
 // no menus: `/autorig` imports this subpath and the Studio shell never reaches it through here.
 import { type EditorApp, hostNavigation, shellOverlayPort, type UiDialog } from '@ekza-studio/editor-core';
 
+export { hubLibraryUrl } from './hubProtocol';
 export { HostContext, HostProvider, useHost, useHostUi, useOptionalHost } from './context';
 export { createHostShell, type CreateHostOptions } from './createHost';
 export { type NavigationOptions, routeHref } from './navigation';

@@ -4,18 +4,27 @@ export const HUB_MAX_BYTES = 50 * 1024 * 1024;
 const SESSION = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH = /^[a-f0-9]{64}$/;
 
+function hubOrigins(page: URL): string[] {
+  return page.origin === 'https://studio.dev.ekza.io'
+    ? ['https://hub.dev.ekza.io']
+    : page.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(page.hostname)
+      ? [`http://${page.hostname}:7103`, `http://${page.hostname}:7203`]
+      : page.origin === 'https://studio.ekza.io'
+        ? ['https://hub.ekza.io']
+        : [];
+}
+
+/** Open the matching Hub library without forwarding any Studio session parameters. */
+export function hubLibraryUrl(pageUrl: string): string | null {
+  const origin = hubOrigins(new URL(pageUrl)).at(-1);
+  return origin ? `${origin}/library/` : null;
+}
+
 export function hubConnection(pageUrl: string): { origin: string; session: string } | null {
   const page = new URL(pageUrl);
   const origin = page.searchParams.get('hub');
   const session = page.searchParams.get('session');
-  const allowed =
-    page.origin === 'https://studio.dev.ekza.io'
-      ? ['https://hub.dev.ekza.io']
-      : page.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(page.hostname)
-        ? [`http://${page.hostname}:7103`, `http://${page.hostname}:7203`]
-        : page.origin === 'https://studio.ekza.io'
-          ? ['https://hub.ekza.io']
-          : [];
+  const allowed = hubOrigins(page);
   return origin !== null && allowed.includes(origin) && session !== null && SESSION.test(session)
     ? { origin, session }
     : null;

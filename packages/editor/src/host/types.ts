@@ -37,6 +37,8 @@ import type { EditorParams } from '../test-api/params';
 /** The shell a route mounts in the host (Studio's dockview shell, the Auto-Rig wizard or Halo, STUDIO-TOUCH-SPEC T2). */
 export interface MountedShell {
   readonly kind: ShellKind;
+  /** Touch layout can go straight to the character's animation library after a Hub import. */
+  hubOpened?(project: boolean): Promise<void>;
   /** Called before the host navigates away from this shell: close its menus, end (Halo: commit) its tool sessions (§4.4). */
   leave?(): void;
   /** Opens a marking menu (the overlay port's `openMarkingMenu`; Studio only). */

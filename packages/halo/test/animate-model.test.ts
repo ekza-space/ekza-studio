@@ -15,6 +15,7 @@ import {
   kindOf,
   matches,
   starterCalls,
+  missingGameClips,
   trimOf,
 } from '../src/sheets/library/model';
 import {
@@ -331,4 +332,14 @@ describe('channel chips (§10.1, P14)', () => {
     expect(channelChips(() => true)).toEqual(['rx', 'ry', 'rz']);
     expect(channelChips((c) => c.startsWith('t'))).toEqual(['tx', 'ty', 'tz']);
   });
+});
+
+it('fills missing game slots by manifest slot without duplicating existing animation work', () => {
+  const entries = ['idle', 'walk', 'attack', 'cast', 'death'].map((slot) => ({
+    slot,
+    id: slot === 'attack' ? 'sword-attack' : slot,
+  }));
+  expect(missingGameClips(entries, new Set(['idle', 'cast']))).toEqual(['walk', 'sword-attack', 'death']);
+  expect(missingGameClips(entries, new Set(entries.map((c) => c.slot)))).toEqual([]);
+  expect(missingGameClips(entries.slice(1), new Set())).toBeNull();
 });

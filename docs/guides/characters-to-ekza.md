@@ -10,13 +10,17 @@ OMOBA uses its VRM humanoid skeleton and plays OMOBA's own motion library on it.
 
 ## Start from the Hub library
 
-With the paired Hub and Studio integration installed, choose **Avatar Library** on the Hub home page,
-select a model, and choose **Open in Studio**. Keep the Hub tab open. Studio opens its normal import dialog;
-the original author and licence stay with the model.
+Choose **Browse Hub** on Studio Home or open the Hub avatar library directly. Select an avatar, choose
+**Open in Studio** and keep the Hub tab open. The touch layout opens the verified model in Animate with the
+Library sheet ready. Use **Pro layout** if you need the full editor.
 
-1. Add or edit clips in Animate. Save **.ekzanim** locally to keep editable tracks.
-2. Export **Bake into model**, selecting slot clips. The downloaded **.vrm** includes the model and animations.
-3. Click **Send exported VRM to Hub** in the Studio handoff panel.
+1. Tap a clip to preview it. Expand the card to adjust speed or choose **Stay in place**, then tap **Add**.
+   **Add OMOBA set** fills the missing idle, walk, attack, cast and death slots. Close Library to edit the timeline.
+2. Open **Share**. To keep editable tracks, save the project to Files, then choose **Save project to Hub**
+   while signed in. Do this before sending the VRM, which takes the Hub tab to the draft form.
+3. Choose **OMOBA & Ekza Space** and **Send animated VRM to Hub**. The same prepared file can be saved
+   to Files. Hub accepts a complete VRM avatar. For other skeletons use **Game engine** to export a GLB
+   locally. VRMA library clips require a humanoid mapping.
 4. Sign in to Hub, check the original credits, and choose **Save private draft**. Sending from Studio alone
    only stores a temporary copy in this browser; it is not an account upload. Browser copies expire after seven
    days and retain at most five drafts. Keep your downloaded project and VRM.
@@ -28,9 +32,14 @@ this handoff does not add support for custom in-game animations. Accounts and to
 Studio and Hub. If the popup is blocked, the Hub tab closes, or either deployed app is older, use the downloaded
 VRM with Hub's ordinary upload form.
 
+For a local paired run, start Hub on port 7203 and Studio with `pnpm --filter web dev -p 3100`. Use the
+same hostname for both. From `apps/web`, run
+`EKZA_HUB_E2E_URL=http://localhost:7203 pnpm exec playwright test hub-browser-pipeline --project=webkit-ipad`.
+The test uses the actual browser UI with local fixtures for the library download and account APIs.
+
 ### Account projects in the paired development integration
 
-After File > Save downloads an editable `.ekzanim`, **Save project to Hub** stores a private account snapshot.
+After Share or Pro’s File > Save downloads an editable `.ekzanim`, **Save project to Hub** stores a private account snapshot.
 Sign in in Hub first. Workspace lists saved versions and resumes them after both tabs have closed; after resume,
 File > Save and Save project to Hub update the same project with a version check. This does not publish the source.
 A stale-base response requires reopening the current version; keep the downloaded file before doing so.

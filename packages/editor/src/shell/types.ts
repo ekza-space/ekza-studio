@@ -114,6 +114,15 @@ export interface ConfirmRequest {
 }
 
 export interface ShellUiState {
+  /** Present only for a verified Hub window, while the bridge owns the session. */
+  readonly hubShare?: {
+    readonly status: string;
+    readonly busy: boolean;
+    readonly sent: boolean;
+    readonly send: (fileName: string, bytes: Uint8Array) => void;
+    readonly saveProject: (() => void) | null;
+    readonly projectSaved: boolean;
+  } | null;
   readonly viewport: ViewportManager | null;
   readonly gl: { readonly status: GlStatus; readonly renderer: string | null };
   readonly hover: HoverTarget | null;

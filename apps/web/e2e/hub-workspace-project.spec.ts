@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { sampleBytes } from './helpers/g4-export';
-import { call, expectKernelStarted, runOk } from './helpers/test-api';
+import { call, expectKernelStarted } from './helpers/test-api';
 const hubUrl = process.env['EKZA_HUB_E2E_URL'];
 
 // Real editor/Hub UI; explicit account/storage fixtures. Real Supabase validation is a separate backend gate.
@@ -10,12 +10,12 @@ test('save editable project to account, close both tabs, restore through Workspa
   test.setTimeout(120000);
   const key = '100avatars-r1:e77c6b30-8cd4-45cc-ba6f-ae4bfb52511e';
   const source = sampleBytes('polybot.vrm');
-  let project: any = null;
+  let project!: { headSha: string | null; headVersion: number } & Record<string, unknown>;
   let snapshot: Buffer | null = null;
   await context.route('https://ekza.mypinata.cloud/ipfs/QmWBtXeAwimYQLeZPvnMVH8M45MLMee8GyQpVkoKUDi93y', (r) =>
     r.fulfill({ body: Buffer.from(source), headers: { 'access-control-allow-origin': '*' } }),
   );
-  await context.route('http://localhost:3100/editor?*', (route) => {
+  await context.route('http://localhost:3100/app?*', (route) => {
     const url = new URL(route.request().url());
     if (url.searchParams.has('e2e')) return route.continue();
     url.searchParams.set('e2e', '1');
@@ -26,7 +26,7 @@ test('save editable project to account, close both tabs, restore through Workspa
       method = request.method(),
       path = new URL(request.url()).pathname;
     if (method === 'POST') {
-      const body = request.postDataJSON();
+      const body = request.postDataJSON() as Record<string, unknown>;
       project = {
         ...body,
         base: {
@@ -63,14 +63,16 @@ test('save editable project to account, close both tabs, restore through Workspa
   await page.getByRole('button', { name: 'Open in Studio →' }).click();
   const editor = await opened;
   await expectKernelStarted(editor);
-  await expect(editor.getByTestId('import-file-name')).toHaveText('Polybot.vrm');
-  await editor.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(editor.getByTestId('halo-library-omoba')).toBeEnabled({ timeout: 30000 });
   await expect.poll(async () => (await call(editor, 'characters')).length).toBe(1);
   const character = (await call(editor, 'characters'))[0]!.id;
-  await runOk(editor, 'library.useClip', { character, clip: 'idle' });
+  await editor.getByTestId('halo-library-omoba').click();
+  await expect(editor.getByTestId('halo-library-omoba')).toHaveText(/slots filled/, { timeout: 30000 });
   const count = (await call(editor, 'clips', character)).length;
   const download = editor.waitForEvent('download');
-  await runOk(editor, 'file.save');
+  await editor.getByTestId('halo-sheet-library').getByRole('button', { name: 'Close', exact: true }).click();
+  await editor.getByTestId('halo-share').click();
+  await editor.getByTestId('halo-share-save').click();
   await download;
   await expect(editor.getByRole('button', { name: 'Save project to Hub', exact: true })).toBeEnabled();
   await editor.getByRole('button', { name: 'Save project to Hub', exact: true }).click();
@@ -99,8 +101,12 @@ test('save editable project to account, close both tabs, restore through Workspa
     .toBe(1);
   const restored = (await call(second, 'characters'))[0]!.id;
   await expect.poll(async () => (await call(second, 'clips', restored)).length).toBe(count);
+  await second.getByTestId('halo-library').click();
+  await expect(second.getByTestId('halo-library-omoba')).toHaveText(/slots filled/);
+  await second.getByTestId('halo-sheet-library').getByRole('button', { name: 'Close', exact: true }).click();
   const again = second.waitForEvent('download');
-  await runOk(second, 'file.save');
+  await second.getByTestId('halo-share').click();
+  await second.getByTestId('halo-share-save').click();
   await again;
   await expect(second.getByRole('button', { name: 'Save project to Hub', exact: true })).toBeEnabled();
   await second.getByRole('button', { name: 'Save project to Hub', exact: true }).click();

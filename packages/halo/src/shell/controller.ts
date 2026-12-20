@@ -288,6 +288,10 @@ export function createHaloController(host: HostShell): HaloController {
       disposers.push(
         host.mount({
           kind: 'halo',
+          hubOpened: async (project) => {
+            await enterStage('animate');
+            store.set({ destination: 'omoba', sheet: project ? null : 'library', sheetArgs: null, sheetNoun: null });
+          },
           leave: () => {
             void commitSession(ctx);
             store.set({ halo: null, form: null, confirm: null, palette: false, projectMenu: false, proLine: false });
