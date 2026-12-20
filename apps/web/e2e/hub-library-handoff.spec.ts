@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { exportOne, readGlb, sampleBytes } from './helpers/g4-export';
 import { call, expectKernelStarted, loadFile, openEditor, runOk } from './helpers/test-api';
@@ -53,10 +53,8 @@ test('Hub model → five editable clips → saved project → exported VRM retur
   expect(project.suggestedFilename()).toMatch(/\.ekzanim$/);
   const reopened = await context.newPage();
   await openEditor(reopened);
-  const stream = await project.createReadStream();
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-  await loadFile(reopened, project.suggestedFilename(), Buffer.concat(chunks), { auto: true });
+  const projectBytes = readFileSync(await project.path());
+  await loadFile(reopened, project.suggestedFilename(), projectBytes, { auto: true });
   const restored = (await call(reopened, 'characters'))[0]!.id;
   expect((await call(reopened, 'clips', restored)).length).toBe(5 + originalClips.length);
   const output = await exportOne(editor, {
@@ -87,7 +85,7 @@ test('Hub model → five editable clips → saved project → exported VRM retur
   });
   mkdirSync('test-results/hub-pipeline', { recursive: true });
   writeFileSync('test-results/hub-pipeline/animated.vrm', output.bytes);
-  writeFileSync('test-results/hub-pipeline/project.ekzanim', Buffer.concat(chunks));
+  writeFileSync('test-results/hub-pipeline/project.ekzanim', projectBytes);
   await reopened.close();
   await editor.close();
 });

@@ -98,7 +98,7 @@ export async function bakeIntoModel(
   }
   // A colour-only export must not roll back a previous animation bake or rewrite its provenance.
   if (clips.length === 0 && (opts.geometry?.length ?? 0) === 0 && (opts.materials?.length ?? 0) > 0) {
-    assertSelfContained(original.json as unknown as MutableJson);
+    assertSelfContained(original.json);
     const output = await materialOverrideContainer(original, opts.materials!);
     assertMaterialOverridesReadBack(output.bytes, opts.materials!);
     return finalizeArtifact({
