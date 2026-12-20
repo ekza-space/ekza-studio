@@ -116,3 +116,5 @@ export * from './contract';
 
 // Hub platform MAT-01: declarative source-bound imported PBR base colour.
 export * from './materialOverrides';
+
+export { writeFaceVrma, FACE_PRESETS, type FaceSample } from './vrma/face';

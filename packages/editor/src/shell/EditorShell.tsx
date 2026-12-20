@@ -6,14 +6,14 @@
 // arriving from Halo (`from=halo`) it opens no first-run dialog either, and it applies a switch's arrival action.
 import { type ArrivalAction, switchWorkspace } from '@ekza-studio/editor-core';
 import { TooltipProvider } from '@ekza-studio/ui';
-import { type JSX, useEffect } from 'react';
+import { type JSX, lazy, Suspense, useEffect } from 'react';
 import { useHost } from '../host/context';
 import { shellShown } from '../host/StudioHost';
 import type { HostShell } from '../host/types';
 import { MarkingMenuHost } from '../overlays/MarkingMenu';
 import { ShellOverlays } from '../overlays/slots';
 import type { PanelRegistry } from '../panels/types';
-import { ShellProvider, useShell } from './context';
+import { ShellProvider, useShell, useShellUi } from './context';
 import { createShell } from './createShell';
 import { HelpLine } from './HelpLine';
 import { MenuBar } from './MenuBar';
@@ -37,7 +37,10 @@ function ShellOverlaysHost(): JSX.Element {
   );
 }
 
+const MirrorPanel = lazy(() => import('../mirror/MirrorPanel'));
+
 export function EditorShell(): JSX.Element {
+  const mirrorOpen = useShellUi((ui) => ui.mirrorOpen);
   // Layout presets (docs/LAYOUT-PRESETS.md): the tool strip and the help line can be hidden per workspace.
   const toolbar = useChromeShown('toolbar');
   const helpLine = useChromeShown('helpLine');
@@ -53,6 +56,11 @@ export function EditorShell(): JSX.Element {
         {helpLine ? <HelpLine /> : null}
       </div>
       <ShellOverlaysHost />
+      {mirrorOpen ? (
+        <Suspense fallback={null}>
+          <MirrorPanel />
+        </Suspense>
+      ) : null}
     </>
   );
 }
