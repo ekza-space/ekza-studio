@@ -21,7 +21,8 @@ test('ha-01: the first open is Home — three doors, no modal; Try a sample is t
   await openHalo(page, '&firstRun=1');
   const home = page.getByTestId('halo-home');
   await expect(home).toBeVisible();
-  await expect(home).toContainText('Make, rig and animate 3D characters. Nothing is uploaded.');
+  await expect(home).toContainText('Animate a game character');
+  await expect(page.getByTestId('halo-home-hub')).toHaveAttribute('href', 'http://localhost:7203/library/');
   for (const id of ['halo-home-sample', 'halo-home-bring', 'halo-home-make', 'halo-home-autorig', 'halo-pro-layout']) {
     await expect(page.getByTestId(id)).toBeVisible();
   }

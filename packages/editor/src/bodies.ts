@@ -8,3 +8,4 @@ export { ThumbnailPreview } from './dialogs/export/character/ThumbnailPreview';
 export { VrmMetaFields, type VrmMetaFieldsProps } from './dialogs/export/character/VrmMetaFields';
 export { PaintWeightsControls, type PaintWeightsControlsProps } from './panels/paintWeights/PaintWeightsControls';
 export { QuickRigPanelBody, type QuickRigPanelBodyProps } from './panels/quickRig/body';
+export { default as ImportedMaterialPanel } from './panels/attributes/ImportedMaterials';

@@ -73,6 +73,8 @@ describe('the Share baker: the two-step save (S9, ST-21, ST-33)', () => {
     await settle();
     await settle();
     expect(baker.get()).toMatchObject({ status: 'ready', fileName: 'Polybot.vrm', bytes: 3, delivered: null });
+    expect(baker.prepared('k1')?.bytes).toEqual(new Uint8Array([1, 2, 3]));
+    expect(baker.prepared('after-edit')).toBeNull();
     expect(baker.get().lints).toEqual([{ code: 'vrm.x', severity: 'warning', message: 'w' }]);
     // nothing left the page: no download, no "Exported" toast before the tap
     expect(downloads).toEqual([]);

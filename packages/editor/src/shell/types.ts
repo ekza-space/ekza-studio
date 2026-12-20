@@ -114,6 +114,15 @@ export interface ConfirmRequest {
 }
 
 export interface ShellUiState {
+  /** Present only for a verified Hub window, while the bridge owns the session. */
+  readonly hubShare?: {
+    readonly status: string;
+    readonly busy: boolean;
+    readonly sent: boolean;
+    readonly send: (fileName: string, bytes: Uint8Array) => void;
+    readonly saveProject: (() => void) | null;
+    readonly projectSaved: boolean;
+  } | null;
   readonly viewport: ViewportManager | null;
   readonly gl: { readonly status: GlStatus; readonly renderer: string | null };
   readonly hover: HoverTarget | null;
@@ -149,6 +158,8 @@ export interface ExportRecorder {
   recordDownload(record: { readonly fileName: string; readonly bytes: Uint8Array; readonly mime: string }): void;
   recordArtifacts(artifacts: readonly ExportArtifact[]): void;
   last(): LastExport | null;
+  /** Explicit integrations can observe downloads without retaining every export in production. */
+  subscribe(listener: (record: LastExport) => void): () => void;
 }
 
 // ---------- workspace (dockview adapter) ----------

@@ -13,7 +13,9 @@ binary buffer preserved — or export VRMA and animation-only GLB. Part of the E
 > box modeling (see "What M6a is for"), released as `v0.3.0` and `v0.3.1` (basic shading). **The M6b MVP — the Rig &
 > Skin workspace — is integrated** (2026-10-22): turn a model into an animatable VRM 1.0 avatar (see "Rig & Skin: from
 > cubes to a VRM in minutes"); its release tag (proposed `v0.4.0`) is the owner's call.
-> `pnpm dev` opens the full editor at `/editor`: bundled samples or your own `.vrm`/`.glb`, circle controls with IK
+> Start with `pnpm dev` and open `/`. The first visit opens the touch layout at `/app`. Choose **Browse Hub** to
+> [animate a library avatar](docs/guides/characters-to-ekza.md#start-from-the-hub-library). A remembered layout still
+> applies on later visits. Studio Pro at `/editor` offers bundled samples or your own `.vrm`/`.glb`, circle controls with IK
 > legs in a split view, keying, the time slider, the Dope Sheet, the Graph Editor with tweens and buffer curves,
 > exports (bake into the model, VRMA, animation-only GLB, with optional key reduction), `.ekzanim` projects and
 > autosave. The end-to-end scenarios E2E-00…27 and E2E-M2A-01…25 — including the two acceptance clips, a walk cycle
@@ -162,7 +164,7 @@ Hide what you do not need, per workspace (details: [docs/LAYOUT-PRESETS.md](docs
 | Ekza | Space-compatible exports, slot vocabulary, provenance, registry-aligned lints, interop warnings | Upload as `ekza:animation` asset, one-click publish, open from Ekza (M4a) |
 | Modeling | **M6a: Model workspace, component modes, the box-modeling tool set with symmetry, soft selection, snapping, the extrude session, Last-op card and Toolkit, palette colour, templates, reference planes, HUD and Mesh Check, static GLB export, Make editable for imported characters**; Lambert/Blinn swatch shaders (v0.3.1); control shapes use the shared spline type | UV editor (M6c), AI generation (M7), splines and generators (M8) |
 | Rig & Skin | **M6b MVP: Quick Rig (guessed markers, front/side axis rule, live VRM skeleton preview), Create Skeleton with an auto control rig, joint fitting with symmetry, Orient and Mirror Joints, one-click Bind Skin in a worker, Paint Skin Weights with mirror strokes and holds, test poses, Validation as the export gate, the CC0 Clip Library with preview and Use Clip, VRM 1.0 export with OMOBA's runtime lints**; **the A-pose path: Quick Rig and Create Skeleton on A-posed meshes, *Straighten to T-Pose* (Apply Pose as Rest) so the exported VRM is a T-pose VRM 1.0** | Constraints and control-shape editing, the Joint tool, the Component Editor, weight transfer and inpainting, rig edits on imported avatars (full M6b) |
-| Auto-Rig mode | **Mode chooser on `/` (remembered), a five-step one-click auto-rig wizard at `/autorig` over the same document and undo history: model checks with one-click fixes (T- or A-posed GLB, VRM), guessed markers in front/side views, one-click *Auto-rig* (skeleton + skin + T-pose straighten) with Adjust joints and weight painting, the CC0 clip library with speed/trim/mirror/in-place/arm space, export to OMOBA/Space VRM 1.0, GLB, VRMA or an OMOBA local test kit; *Open in Studio* and back** | *Publish to Hub* (Ekza Hub upload, hidden until the Hub path exists), rig and weight edits on imported avatars, decimation over 200k triangles, an OMOBA-side motion smoke test, `ru`/`zh` strings |
+| Auto-Rig mode | **Mode chooser on `/?chooser=1` (remembered), a five-step one-click auto-rig wizard at `/autorig` over the same document and undo history: model checks with one-click fixes (T- or A-posed GLB, VRM), guessed markers in front/side views, one-click *Auto-rig* (skeleton + skin + T-pose straighten) with Adjust joints and weight painting, the CC0 clip library with speed/trim/mirror/in-place/arm space, export to OMOBA/Space VRM 1.0, GLB, VRMA or an OMOBA local test kit; *Open in Studio* and back** | *Publish to Hub* (Ekza Hub upload, hidden until the Hub path exists), rig and weight edits on imported avatars, decimation over 200k triangles, an OMOBA-side motion smoke test, `ru`/`zh` strings |
 
 Feature catalogue by category, with UI locations and releases: [docs/FEATURES.md](docs/FEATURES.md). Full numbered list: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
@@ -192,7 +194,7 @@ Requirements: Node.js 24 LTS (Node 25 works with engine warnings), pnpm 10.32.1,
 git clone <this repository> ekza-studio
 cd ekza-studio
 pnpm install
-pnpm dev            # http://localhost:3000/editor
+pnpm dev            # http://localhost:3000/ (touch layout), /editor (Pro)
 pnpm test           # unit + headless tests
 pnpm test:e2e       # Playwright (real Chrome; install a browser with `pnpm exec playwright install chromium` on CI)
 pnpm run ci         # format, lint, typecheck, layering, fixtures, licences, tests, build, e2e (`pnpm ci` is reserved by pnpm)
@@ -201,7 +203,7 @@ pnpm run ci         # format, lint, typecheck, layering, fixtures, licences, tes
 ## Repository layout
 
 ```
-apps/web/                Next.js 16 shell: landing, /editor client island, e2e specs
+apps/web/                Next.js 16 shell: landing, /app, /editor, /autorig, e2e specs
 packages/anim-core/      math, rotate orders, Euler filter, AnimX-based curve engine, key reduction, shapes (zero deps)
 packages/doc/            document records, partitions, store, transactions, preview sessions, undo, snapshots
 packages/doc-yjs/        private, test-only Yjs store that runs the full store conformance suite

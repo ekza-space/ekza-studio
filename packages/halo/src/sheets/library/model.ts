@@ -124,3 +124,20 @@ export function starterCalls(character: CharacterId, available: ReadonlySet<stri
 export function cardLine(loop: boolean, duration: number, words: { loop: string; once: string }): string {
   return `${loop ? words.loop : words.once} · ${duration.toFixed(1)} s`;
 }
+
+/** The five animation slots in Hub's OMOBA profile. Preserve authored clips on re-entry or after a partial import. */
+export const GAME_SLOTS = ['idle', 'walk', 'attack', 'cast', 'death'] as const;
+
+export function missingGameClips(
+  entries: readonly { readonly id: string; readonly slot: string | null }[],
+  occupied: ReadonlySet<string | null>,
+): string[] | null {
+  const missing: string[] = [];
+  for (const slot of GAME_SLOTS) {
+    if (occupied.has(slot)) continue;
+    const entry = entries.find((clip) => clip.slot === slot);
+    if (!entry) return null;
+    missing.push(entry.id);
+  }
+  return missing;
+}

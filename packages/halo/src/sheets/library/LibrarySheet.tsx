@@ -5,6 +5,7 @@
 // *Add starter set* adds Idle · Walk · Run with their slots; *+ From file* imports a `.vrma` or an animation GLB
 // (`file.importAnimation`). A lazy chunk (§20.6), on the T6b sheet contract.
 import type { CharacterId } from '@ekza-studio/doc';
+import { pickerAccept } from '@ekza-studio/editor/host';
 import type { ClipParams, EditorApp } from '@ekza-studio/editor-core';
 import { Segmented, ToggleChip, TouchButton, ValueChip } from '@ekza-studio/ui/touch';
 import { type JSX, useEffect, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ import {
   addCall,
   cardLine,
   filterLibrary,
+  missingGameClips,
   IDENTITY_PARAMS,
   LIBRARY_KINDS,
   type LibraryKind,
@@ -272,6 +274,38 @@ export default function LibrarySheet({ ctx }: { readonly ctx: CountingSheetConte
     setBusy(null);
     if (result.status === 'finished') stopPreview();
   };
+  // The same eligibility check as Add. Generic rigs can still import matching GLB tracks.
+  const target =
+    character !== null && app.operators.get('library.useClip') !== undefined
+      ? app.operators.poll('library.useClip', {}, { character, clip: 'idle' })
+      : true;
+  const gameClips =
+    character === null || manifest === null
+      ? null
+      : missingGameClips(
+          manifest.clips,
+          new Set(
+            app.store.query
+              .clipsOfCharacter(character)
+              .filter((c) => c.deleted === null)
+              // Baked VRMs carry the slot as the animation name on re-import.
+              .map((c) => c.slot ?? (c.source.kind === 'embedded' ? c.name : null)),
+          ),
+        );
+  const addGameClips = async (): Promise<void> => {
+    if (character === null || !gameClips || busy !== null) return;
+    count();
+    setBusy('omoba');
+    try {
+      stopPreview();
+      for (const clip of gameClips) {
+        const result = await run('library.useClip', { character, clip });
+        if (result.status !== 'finished') break;
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
   const addStarter = async (): Promise<void> => {
     count();
     if (character === null || manifest === null || busy !== null) return;
@@ -293,6 +327,19 @@ export default function LibrarySheet({ ctx }: { readonly ctx: CountingSheetConte
     <HaloSheet ctx={{ ...ctx, close }} id="library" title={w.title} description={w.description}>
       <div className="flex flex-col gap-3 pb-2" data-testid="halo-library">
         {character === null ? <p className="m-0 text-fg-2">{w.needsCharacter}</p> : null}
+        {target !== true && busy === null ? <p className="m-0 text-fg-2">{target.reason}</p> : null}
+        {gameClips !== null && (target === true || busy !== null) ? (
+          <TouchButton
+            variant={gameClips.length ? 'primary' : 'default'}
+            className="flex-col gap-0.5 py-2"
+            disabled={busy !== null || !gameClips.length}
+            data-testid="halo-library-omoba"
+            onClick={() => void addGameClips()}
+          >
+            <span>{busy === 'omoba' ? w.addingGame : gameClips.length ? w.addGame : w.gameAdded}</span>
+            <span className="text-touch-label font-normal">{w.gameSlots}</span>
+          </TouchButton>
+        ) : null}
         <label className="flex items-center gap-2 rounded-touch-inner border border-line bg-field px-3">
           <AnimateGlyph name="search" />
           <input
@@ -319,7 +366,7 @@ export default function LibrarySheet({ ctx }: { readonly ctx: CountingSheetConte
         </div>
         <div className="flex flex-wrap gap-2">
           <TouchButton
-            disabled={character === null || manifest === null || busy !== null}
+            disabled={character === null || target !== true || manifest === null || busy !== null}
             data-testid="halo-library-starter"
             onClick={() => void addStarter()}
           >
@@ -338,7 +385,7 @@ export default function LibrarySheet({ ctx }: { readonly ctx: CountingSheetConte
           <input
             ref={file}
             type="file"
-            accept=".vrma,.glb,.gltf"
+            accept={pickerAccept('.vrma,.glb,.gltf')}
             hidden
             data-halo-uncounted=""
             onChange={(e) => {

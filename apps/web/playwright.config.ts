@@ -62,7 +62,7 @@ function webkitExecutable(): string | undefined {
 
 const chromeTouch: Project = {
   name: 'chrome-touch',
-  testMatch: TOUCH_FAMILY,
+  testMatch: [TOUCH_FAMILY, /hub-browser-pipeline\.spec\.ts$/],
   use: {
     ...devices['Desktop Chrome'],
     channel: 'chrome',
@@ -75,7 +75,7 @@ const chromeTouch: Project = {
 const webkitExecutablePath = webkitExecutable();
 const webkitIpad: Project = {
   name: 'webkit-ipad',
-  testMatch: HALO_FAMILY,
+  testMatch: [HALO_FAMILY, /hub-browser-pipeline\.spec\.ts$/],
   // Desktop WebKit's GPU process can drop a fresh WebGL context while the full suite's Chrome workers load the GPU
   // (seen in the local gate: "WebGL: context lost" at creation). One WebKit worker, and one retry on a fresh page;
   // a retried test still shows as flaky in the report.

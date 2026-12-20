@@ -114,6 +114,8 @@ function single(files: readonly HeldFile[]): HeldFile | null {
 
 export interface Baker {
   readonly get: () => BakeState;
+  /** A changed selection or edit invalidates a previous file even during the preparation debounce. */
+  readonly prepared: (key: string) => HeldFile | null;
   readonly subscribe: (listener: () => void) => () => void;
   /** Prepares the call's file now (a newer call waits for the running one, then replaces it). */
   readonly prepare: (value: ShareCall, key: string) => void;
@@ -185,6 +187,7 @@ export function createBaker(app: EditorApp, run: Runner): Baker {
 
   return {
     get: () => state,
+    prepared: (key) => (state.status === 'ready' && state.key === key ? held : null),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {

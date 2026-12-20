@@ -1,11 +1,11 @@
 // Home (STUDIO-TOUCH-SPEC §4.2 A, §17, §9 J1 step 1, J2 step 1, J10; T11): the first open, on every device. No modal,
 // no first-run dialog, no Recovery dialog, no empty grid: one sentence; **Continue** cards from the orphaned autosave
-// slots, first when they exist; three doors — *Try a sample* (the filled one when there is nothing to continue: a new
+// slots, first when they exist; *Browse Hub*, *Try a sample* (the filled one when there is nothing to continue: a new
 // user may have no model file; ▾ for the other samples), *Bring a model* (Files without `accept` on iOS, the bytes
-// sniffed, `../intake`) and *Make a character* (three starts); *Rig a model for me ▸* (Auto-Rig, `shell.navigate`);
+// sniffed, `../intake`), with *Make a character* (three starts) below; *Rig a model for me ▸* (Auto-Rig, `shell.navigate`);
 // one gesture line; a quiet ▤ Pro layout. Files dropped on Home are brought in the same way. The live canvas idles
 // behind it. Every tap counts one touch (AS-ST-4).
-import { pickerAccept } from '@ekza-studio/editor/host';
+import { hubLibraryUrl, pickerAccept } from '@ekza-studio/editor/host';
 import { Cluster, TouchButton, TouchIconButton } from '@ekza-studio/ui/touch';
 import { type JSX, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Icon } from '../halo/icons';
@@ -78,6 +78,7 @@ export function Home({
   const now = useSyncExternalStore(minuteClock.subscribe, minuteClock.get, minuteClock.get);
   const cards = useMemo(() => continueCards(recovery, now), [recovery, now]);
   const primary = primaryDoor(cards);
+  const hub = typeof window === 'undefined' ? null : hubLibraryUrl(window.location.href);
   const touches = useHaloStore(store, (s) => s.touches);
   const touch = services.touch;
 
@@ -256,7 +257,7 @@ export function Home({
         </Cluster>
       </header>
       <div className="mx-auto flex w-full max-w-[920px] flex-1 flex-col justify-center gap-6 py-8">
-        <p className="m-0 text-center text-touch-title text-fg">{en.home.tagline}</p>
+        <h1 className="m-0 text-center text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{en.home.tagline}</h1>
 
         {cards.length === 0 ? null : (
           <section aria-label={en.home.continue} className="flex flex-col gap-2" data-testid="halo-home-continue">
@@ -314,7 +315,23 @@ export function Home({
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className={hub ? 'grid grid-cols-1 gap-3 sm:grid-cols-3' : 'grid grid-cols-1 gap-3 sm:grid-cols-2'}>
+          {hub ? (
+            <a
+              href={hub}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`flex rounded-touch-card border border-accent/50 bg-accent-soft text-accent-text hover:border-accent ${door}`}
+              data-testid="halo-home-hub"
+            >
+              <span className="flex items-center gap-2 text-touch-title font-semibold">
+                <Icon name="rig" />
+                {en.home.hub}
+                <Icon name="right" size={16} />
+              </span>
+              <span className="text-touch-label text-fg-2">{en.home.hubDetail}</span>
+            </a>
+          ) : null}
           <div className="flex items-stretch gap-1">
             <TouchButton
               variant={primary === 'sample' ? 'primary' : 'default'}
@@ -357,24 +374,43 @@ export function Home({
             </span>
             <span className="text-touch-label font-normal text-fg-2">{en.home.bringDetail}</span>
           </TouchButton>
-          <TouchButton
-            className={door}
-            data-testid="halo-home-make"
-            aria-expanded={panel === 'starts'}
-            disabled={busy !== null}
-            onClick={() => {
-              touch();
-              setPanel((open) => (open === 'starts' ? null : 'starts'));
-            }}
-          >
-            <span className="flex items-center gap-2 text-touch-title">
-              <Icon name="pencil" />
-              {busy?.startsWith('start:') === true ? en.home.loading : en.home.make}
-            </span>
-            <span className="text-touch-label font-normal text-fg-2">{en.home.makeDetail}</span>
-          </TouchButton>
         </div>
 
+        <div className="flex flex-col items-center gap-2 text-fg-2">
+          <div className="flex flex-wrap items-center justify-center gap-1">
+            <TouchButton
+              variant="ghost"
+              className="gap-2 text-accent-text"
+              data-testid="halo-home-make"
+              aria-expanded={panel === 'starts'}
+              disabled={busy !== null}
+              onClick={() => {
+                touch();
+                setPanel((open) => (open === 'starts' ? null : 'starts'));
+              }}
+            >
+              <span className="flex items-center gap-2">
+                <Icon name="pencil" size={16} />
+                {busy?.startsWith('start:') === true ? en.home.loading : en.home.make}
+              </span>
+              <Icon name="down" size={16} />
+            </TouchButton>
+
+            <TouchButton
+              variant="ghost"
+              className="gap-1 text-accent-text"
+              data-op="shell.navigate"
+              data-testid="halo-home-autorig"
+              onClick={() => {
+                touch();
+                void ctx.run('shell.navigate', { to: 'autorig', from: 'halo' });
+              }}
+            >
+              {en.home.rigForMe}
+              <Icon name="right" size={16} />
+            </TouchButton>
+          </div>
+        </div>
         {panel === null ? null : (
           <ul
             className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-3"
@@ -423,22 +459,6 @@ export function Home({
         )}
 
         <div className="flex flex-col items-center gap-2 text-fg-2">
-          <p className="m-0 flex flex-wrap items-center justify-center gap-1">
-            {en.home.justRigged}
-            <TouchButton
-              variant="ghost"
-              className="gap-1 text-accent-text"
-              data-op="shell.navigate"
-              data-testid="halo-home-autorig"
-              onClick={() => {
-                touch();
-                void ctx.run('shell.navigate', { to: 'autorig', from: 'halo' });
-              }}
-            >
-              {en.home.rigForMe}
-              <Icon name="right" size={16} />
-            </TouchButton>
-          </p>
           <p className="m-0 text-touch-label">{en.home.gestures}</p>
         </div>
       </div>
