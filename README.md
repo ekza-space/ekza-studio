@@ -200,6 +200,47 @@ pnpm test:e2e       # Playwright (real Chrome; install a browser with `pnpm exec
 pnpm run ci         # format, lint, typecheck, layering, fixtures, licences, tests, build, e2e (`pnpm ci` is reserved by pnpm)
 ```
 
+## Mirror Live Link on localhost
+
+With Studio running via `pnpm dev`, start this standalone bridge in a second terminal from the repository root.
+It reuses the workspace's `ws` dependency and runs independently of MCP.
+
+```bash
+node packages/mcp-server/mirror-link.mjs --demo
+```
+
+1. Open [Studio Pro](http://localhost:3000/editor) and load a VRM humanoid such as the Polybot sample.
+2. Choose **File → Import → Mirror Live Link**. The demo moves an arm and shifts the hips without a phone or LAN listener.
+3. Press **Record**, then **Stop & add clip**. Studio imports the motion as an editable 30 fps clip on the selected
+   character and pauses preview for playback. Undo removes the import. Resume preview for another take.
+   After tracking loss, a target change or the 60-second / 1,800-frame limit, add or discard the partial take.
+   Unsaved takes live in this tab. Closing the panel disconnects the sender.
+
+For a real performance, stop the demo with Ctrl+C and restart the same command **without** `--demo`.
+Use OpenSSL and optionally `qrencode` on PATH. The bridge selects a private IPv4 interface. On machines with
+multiple adapters, set `MIRROR_IP` to the computer’s Wi-Fi IPv4 address. Allow inbound TCP 47832 on your trusted
+network. Open the panel or press **Retry**. Scan the QR with iPhone Camera, confirm the computer in Ekza Mirror
+and return to body tracking. Without `qrencode`, copy the pairing link into **Mirror settings → Ekza Studio · Live Link**.
+
+The browser port 47831 listens on loopback and accepts one Studio tab at http://localhost:3000 or http://127.0.0.1:3000.
+The iPhone uses the computer’s LAN address over TLS with a certificate fingerprint and a single-use token from the
+invitation. Keep that invitation private. It refreshes every two minutes while waiting. Body mode sends relative movement,
+hip height and 22 normalized joint rotations. Face mode sends eight expression weights with relative timestamps.
+The camera feed and facial geometry stay on the phone. The bridge keeps no recordings. Stop it with Ctrl+C.
+
+### Face mode
+
+Select **Face** when confirming the QR code on an iPhone that supports ARKit face tracking, or use the mode
+picker when pasting the invitation. Face mode uses the front camera in place of rear-camera body tracking.
+Select a VRM with facial expressions in Studio. Seed-san supports separate eyelids and a smile. Polybot has
+a combined blink and vowel shapes. Live expressions can overlay a playing skeletal clip. Looking away or
+disconnecting restores the original expression weights.
+
+**Record face → Stop face take** captures up to 60 seconds. **Replay** previews the take on the original
+character. **Save .vrma** downloads an expression-only file for a VRMA player. Studio's regular timeline
+import currently skips expression tracks. Export before discarding or reloading the page.
+Use `node packages/mcp-server/mirror-link.mjs --demo-face` to try facial animation locally without a phone.
+
 ## Repository layout
 
 ```

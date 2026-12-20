@@ -114,6 +114,7 @@ export interface ConfirmRequest {
 }
 
 export interface ShellUiState {
+  readonly mirrorOpen?: boolean;
   /** Present only for a verified Hub window, while the bridge owns the session. */
   readonly hubShare?: {
     readonly status: string;

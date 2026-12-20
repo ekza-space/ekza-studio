@@ -892,6 +892,36 @@ export class ViewportManager {
     return { width, height, data };
   }
 
+  /** Batch expression preview. Restore only the affected weights when the preview ends. */
+  beginFacePreview(character: CharacterId, names: readonly string[]) {
+    const manager = this.sync.model(character)?.vrm?.expressionManager;
+    if (!manager) return null;
+    const before = new Map<string, number>();
+    for (const name of names) {
+      const value = manager.getValue(name);
+      if (value !== null) before.set(name, value);
+    }
+    if (!before.size) return null;
+    let ended = false;
+    return {
+      names: [...before.keys()],
+      apply: (weights: Readonly<Record<string, number>>): boolean => {
+        if (ended || this.sync.model(character)?.vrm?.expressionManager !== manager) return false;
+        for (const name of before.keys()) manager.setValue(name, weights[name] ?? 0);
+        manager.update();
+        this.invalidate();
+        return true;
+      },
+      dispose: (): void => {
+        if (ended) return;
+        ended = true;
+        for (const [name, value] of before) manager.setValue(name, value);
+        manager.update();
+        this.invalidate();
+      },
+    };
+  }
+
   /**
    * Sets a VRM expression's weight on a character's display model and applies it (test API `setExpression`,
    * E2E-MOD-30). False when the character has no VRM display model or no such expression.

@@ -1,5 +1,5 @@
 // `VRMC_vrm_animation` for glTF Transform (ADR 0005 §8): a root-level ExtensionProperty holding the humanoid bone →
-// Node map, so node indices are resolved by the writer. Expressions and lookAt are V1 and are not modelled.
+// Node map, so node indices are resolved by the writer. Preset expression nodes use a separate map for face-only Live Link takes.
 import {
   Extension,
   ExtensionProperty,
@@ -19,6 +19,7 @@ const BONE_ORDER = new Map<string, number>(HUMAN_BONE_NAMES.map((name, i) => [na
 interface IVrmAnimationHumanoid extends IProperty {
   specVersion: string;
   humanBones: RefMap<Node>;
+  presets: RefMap<Node>;
 }
 
 /** The `VRMC_vrm_animation` root object: spec version and humanoid bone nodes. */
@@ -35,7 +36,11 @@ export class VrmAnimationHumanoid extends ExtensionProperty<IVrmAnimationHumanoi
   }
 
   protected override getDefaults(): Nullable<IVrmAnimationHumanoid> {
-    return Object.assign(super.getDefaults(), { specVersion: '1.0', humanBones: new RefMap<Node>() });
+    return Object.assign(super.getDefaults(), {
+      specVersion: '1.0',
+      humanBones: new RefMap<Node>(),
+      presets: new RefMap<Node>(),
+    });
   }
 
   getSpecVersion(): string {
@@ -44,6 +49,14 @@ export class VrmAnimationHumanoid extends ExtensionProperty<IVrmAnimationHumanoi
 
   setSpecVersion(version: string): this {
     return this.set('specVersion', version);
+  }
+
+  setPreset(name: string, node: Node): this {
+    return this.setRefMap('presets', name, node);
+  }
+
+  listPresets(): [string, Node | null][] {
+    return this.listRefMapKeys('presets').map((name) => [name, this.getRefMap('presets', name)]);
   }
 
   getBone(name: string): Node | null {
@@ -72,13 +85,21 @@ export class VRMCVrmAnimation extends Extension {
 
   read(context: ReaderContext): this {
     const def = context.jsonDoc.json.extensions?.[VRMC_VRM_ANIMATION] as
-      | { specVersion?: string; humanoid?: { humanBones?: Record<string, { node?: number }> } }
+      | {
+          specVersion?: string;
+          expressions?: { preset?: Record<string, { node: number }> };
+          humanoid?: { humanBones?: Record<string, { node?: number }> };
+        }
       | undefined;
     if (def === undefined) return this;
     const humanoid = this.createHumanoid().setSpecVersion(def.specVersion ?? '1.0');
     for (const [name, bone] of Object.entries(def.humanoid?.humanBones ?? {})) {
       const node = bone.node === undefined ? undefined : context.nodes[bone.node];
       if (node !== undefined) humanoid.setBone(name, node);
+    }
+    for (const [name, entry] of Object.entries(def.expressions?.preset ?? {})) {
+      const node = context.nodes[entry.node];
+      if (node) humanoid.setPreset(name, node);
     }
     this.document.getRoot().setExtension(VRMC_VRM_ANIMATION, humanoid);
     return this;
@@ -95,7 +116,16 @@ export class VRMCVrmAnimation extends Extension {
     }
     const json = context.jsonDoc.json;
     json.extensions ??= {};
-    json.extensions[VRMC_VRM_ANIMATION] = { specVersion: humanoid.getSpecVersion(), humanoid: { humanBones } };
+    const preset: Record<string, { node: number }> = {};
+    for (const [name, node] of humanoid.listPresets()) {
+      const index = node === null ? undefined : context.nodeIndexMap.get(node);
+      if (index !== undefined) preset[name] = { node: index };
+    }
+    json.extensions[VRMC_VRM_ANIMATION] = {
+      specVersion: humanoid.getSpecVersion(),
+      ...(Object.keys(humanBones).length ? { humanoid: { humanBones } } : {}),
+      ...(Object.keys(preset).length ? { expressions: { preset } } : {}),
+    };
     return this;
   }
 }

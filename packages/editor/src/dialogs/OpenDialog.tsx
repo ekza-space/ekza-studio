@@ -63,6 +63,18 @@ export function FilePickerDialog(props: { readonly mode: 'open' | 'import' }): J
             <FolderOpen size={14} />
             Choose file…
           </Button>
+          {props.mode === 'import' &&
+          ['http://localhost:3000', 'http://127.0.0.1:3000'].includes(window.location.origin) ? (
+            <Button
+              className="self-start"
+              onClick={() => {
+                close();
+                shell.ui.setState({ mirrorOpen: true });
+              }}
+            >
+              Mirror Live Link…
+            </Button>
+          ) : null}
           <section className="flex flex-col gap-2">
             <h3 className="text-ui font-semibold text-fg-2">Samples</h3>
             <ul className="flex flex-col gap-1.5">
