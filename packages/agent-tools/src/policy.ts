@@ -350,6 +350,8 @@ export const OPERATOR_POLICY: Readonly<Record<string, OperatorAgentPolicy>> = nu
   'palette.setActive': denied(DENIED_USER_STATE),
   'select.mesh.bySwatch': denied(DENIED_USER_STATE),
   'palette.assignMaterial': denied(DENIED_MODELING),
+  'material.setBaseColor': denied(DENIED_MODELING),
+  'material.resetBaseColor': denied(DENIED_MODELING),
   'imagePlane.import': denied(DENIED_MODELING),
   'imagePlane.set': denied(DENIED_MODELING),
   'imagePlane.delete': denied(DENIED_MODELING),
