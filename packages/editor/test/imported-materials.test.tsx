@@ -65,9 +65,11 @@ it('colour UI updates the real glTF display material and exported bytes, then Re
       input.blur();
     });
     await expect.poll(() => materialOverrides(app.store, character).length).toBe(1);
+    // Redisplay is debounced for 500 ms and can wait up to 2 s for browser idle time.
+    const redisplay = { timeout: 5000 };
     const factor = materialOverrides(app.store, character)[0]!.baseColorFactor;
     await update(async () => {
-      await expect.poll(() => material().color.r).toBeCloseTo(factor[0], 6);
+      await expect.poll(() => material().color.r, redisplay).toBeCloseTo(factor[0], 6);
     });
     const button = [...view.container.querySelectorAll('button')].find(
       (node) => node.textContent === 'Export colour variant',
@@ -79,8 +81,9 @@ it('colour UI updates the real glTF display material and exported bytes, then Re
     expect(json[0]?.pbrMetallicRoughness.baseColorFactor).toEqual(factor);
     const reset = [...view.container.querySelectorAll('button')].find((node) => node.textContent === 'Reset colour')!;
     await update(() => userEvent.click(reset));
+    await expect.poll(() => materialOverrides(app.store, character).length).toBe(0);
     await update(async () => {
-      await expect.poll(() => material().color.r).toBe(1);
+      await expect.poll(() => material().color.r, redisplay).toBe(1);
     });
   } finally {
     await view?.unmount();

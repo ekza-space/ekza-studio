@@ -125,8 +125,8 @@ export function AttributesPanel({ app, instanceId }: PanelProps): JSX.Element {
           <CharacterFields app={app} character={view.character} asset={view.asset} />
         )}
       </Section>
-      {view.character !== null ? (
-        <Section title="Imported materials" testId="attr-section-imported-materials">
+      {view.character !== null && view.asset !== null ? (
+        <Section title="Imported materials" testId="attr-section-imported-materials" defaultOpen={false}>
           <LazyBody
             name="Imported materials"
             load={loadImportedMaterials}

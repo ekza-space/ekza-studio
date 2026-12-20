@@ -1,5 +1,6 @@
 import { EkzaError } from '@ekza-studio/anim-core';
 import { importedMaterialTargets, materialColor } from '@ekza-studio/io';
+import { isAssetCharacter } from '../../characters/registry';
 import { GLOBAL_SCOPE } from '../../types';
 import { materialOverrides, removeMaterialOverride, writeMaterialOverride } from '../../workflows/materialOverrides';
 import { type AnyOperator, defineOperator, fail } from './define';
@@ -14,8 +15,10 @@ const set = defineOperator({
   flags: { undo: true },
   undoLabel: () => 'Set Material Colour',
   poll({ app }, args) {
-    const runtime = app.characters.get(args?.character);
-    if (runtime === undefined || app.store.get('characters', args.character)?.source.kind !== 'asset')
+    if (typeof args?.character !== 'string' || !Number.isSafeInteger(args.material)) return fail('Choose a material');
+    const runtime = app.characters.get(args.character);
+    const record = app.store.get('characters', args.character);
+    if (runtime === undefined || record === undefined || !isAssetCharacter(record))
       return fail('Choose a loaded imported character');
     const target = importedMaterialTargets(runtime.container)[args.material];
     if (target === undefined || !target.supported) return fail(target?.reason ?? 'Material does not exist');

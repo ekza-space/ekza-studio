@@ -4,10 +4,11 @@ import { ChevronIcon } from '../channels/kit/icons';
 
 export function Section(props: {
   readonly title: string;
+  readonly defaultOpen?: boolean;
   readonly testId: string;
   readonly children: ReactNode;
 }): JSX.Element {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(props.defaultOpen ?? true);
   const bodyId = useId();
   return (
     <section className="border-b border-line" data-testid={props.testId}>

@@ -35,6 +35,18 @@ beforeAll(async () => {
 const panel = (app: ReturnType<typeof waveApp>) =>
   mount(app, <AttributesPanel app={app} instanceId="attributes#1" />, { width: 340, height: 900 });
 
+it('loads imported material controls only when the author opens that section', async () => {
+  const view = await panel(waveApp());
+  const section = by('attr-section-imported-materials');
+  const toggle = section.querySelector('button')!;
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(section.children).toHaveLength(1);
+  await user.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  await expect.poll(() => maybe('imported-materials')).not.toBeNull();
+  await view.unmount();
+});
+
 describe('Attributes: control section', () => {
   it('shows the lead control: name, side, read-only rotate order, shape, binding and mirror', async () => {
     const app = waveApp();
